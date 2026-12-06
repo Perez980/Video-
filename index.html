@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<style>
+body{background:#000;margin:0;font-family:Arial;color:#fff}
+.top{padding:12px;background:#0A0A0A;text-align:center;font-size:22px;font-weight:bold}
+.top span{color:#FF0000}
+.reproTop{position:sticky;top:0;z-index:50;background:#000;padding:0 0 10px 0}
+#videoTV{width:100%;height:230px;background:#000;display:block}
+.infoTV{padding:10px 15px;background:#111;display:flex;align-items:center;gap:12px}
+.controlesTop{display:flex;justify-content:space-around;padding:8px;background:#111;gap:8px;flex-wrap:wrap}
+.btnTV{background:#222;color:#fff;border:0;padding:10px 16px;border-radius:25px;font-size:14px}
+.btnTV.rojo{background:#FF0000}
+.bar{display:flex;gap:10px;padding:10px 15px;background:#0A0A0A}
+.btnTop{background:#222;color:#fff;border:0;padding:10px 15px;border-radius:20px;font-weight:bold;flex:1}
+.tabs{display:flex;gap:10px;padding:12px;overflow-x:auto;white-space:nowrap}
+.tab{background:#222;color:#fff;padding:8px 18px;border-radius:20px;font-weight:bold}
+.tab.activo{background:#FF0000}
+.lista{padding:0 12px 100px 12px}
+.seccion{font-size:18px;font-weight:bold;padding:12px 0 10px 0}
+.listaNombres{display:flex;flex-direction:column;gap:8px}
+.cardNombre{background:#1A1A1A;border-radius:12px;padding:16px 15px;display:flex;align-items:center;gap:12px}
+.cardNombre.activo{border:2px solid #FF0000;background:#2A0A0A}
+.punto{width:10px;height:10px;border-radius:50%;background:#FF0000;flex-shrink:0}
+.cardNombre b{font-size:16px;flex:1;text-align:left}
+.cardNombre span{color:#aaa;font-size:12px}
+#avisoSonido{display:none;background:#FF0000;color:#fff;text-align:center;padding:12px;font-weight:bold;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="top">MI TV <span>🇲🇽</span></div>
+
+<div class="reproTop">
+<video id="videoTV" controls playsinline autoplay poster="https://via.placeholder.com/800x450/000000/FFFFFF?text=Cargando+canal..."></video>
+<div id="avisoSonido" onclick="activarSonido()">🔊 TOCA AQUÍ PARA ESCUCHAR</div>
+<div class="infoTV">
+<div style="flex:1;min-width:0;"><div id="nombreTV" style="font-weight:bold;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Cargando canal...</div><div id="descTV" style="color:#aaa;font-size:13px;">México • En Vivo</div></div>
+<div style="color:#FF0000;font-weight:bold;">● VIVO</div>
+</div>
+<div class="controlesTop">
+<button class="btnTV" onclick="anterior()">⏮️ Ant.</button>
+<button class="btnTV rojo" onclick="togglePlayTV()">⏸️ Pausa</button>
+<button class="btnTV" onclick="siguiente()">Sig. ⏭️</button>
+<button class="btnTV" id="btnSonido" onclick="activarSonido()">🔊 Sonido</button>
+<select id="calidadVideo" onchange="cambiarCalidad(this.value)" style="background:#333;color:#fff;border:0;padding:10px;border-radius:20px;">
+<option value="-1">AUTO</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option><option value="144">144p - AHORRO</option>
+</select>
+</div>
+</div>
+
+<div class="bar">
+<button class="btnTop" onclick="poner144DesdeLista()">⚡ 144p AHORRO</button>
+<button class="btnTop" onclick="ponerAutoDesdeLista()">AUTO</button>
+</div>
+
+<div class="tabs">
+<div class="tab activo" onclick="cambiarTab(this,'TODOS')">TODOS</div>
+<div class="tab" onclick="cambiarTab(this,'ESTRELLAS')">LAS ESTRELLAS</div>
+<div class="tab" onclick="cambiarTab(this,'AZTECA')">AZTECA</div>
+<div class="tab" onclick="cambiarTab(this,'CANAL5')">CANAL 5</div>
+<div class="tab" onclick="cambiarTab(this,'MULTIMEDIOS')">MULTIMEDIOS 6</div>
+<div class="tab" onclick="cambiarTab(this,'TELERITMO')">TELERITMO</div>
+<div class="tab" onclick="cambiarTab(this,'INFANTIL')">INFANTIL</div>
+<div class="tab" onclick="cambiarTab(this,'PELICULAS')">PELÍCULAS</div>
+<div class="tab" onclick="cambiarTab(this,'CHAVO')">EL CHAVO</div>
+<div class="tab" onclick="cambiarTab(this,'BITME')">BITME</div>
+</div>
+
+<div class="lista" id="lista"><div style="text-align:center;padding:30px;">Cargando tus canales... 🇲🇽</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script>
+var canales=[];var tabActual="TODOS";var actual=-1;var hls=null;var yaAuto=false;
+var calidadGuardada=localStorage.getItem("miCalidad")||"-1";
+function cambiarCalidad(val){
+localStorage.setItem("miCalidad",val);calidadGuardada=val;
+document.getElementById("calidadVideo").value=val;
+if(hls && hls.levels){
+if(val=="-1"){hls.autoLevelEnabled=true;hls.currentLevel=-1;hls.config.maxMaxBitrate=3000000;}
+else{
+var target=parseInt(val);var mejor=-1;var diff=9999;
+for(var i=0;i<hls.levels.length;i++){var h=hls.levels[i].height;var d=Math.abs(h-target);if(d<diff){diff=d;mejor=i;}}
+if(target<=144){mejor=0;hls.config.maxMaxBitrate=200000;}
+if(target==360){hls.config.maxMaxBitrate=600000;}
+if(target==480){hls.config.maxMaxBitrate=900000;}
+if(target>=720){hls.config.maxMaxBitrate=3000000;}
+if(mejor>=0){hls.autoLevelEnabled=false;hls.currentLevel=mejor;hls.nextLevel=mejor;}
+}
+}
+}
+function poner144DesdeLista(){cambiarCalidad("144");alert("144p ACTIVADO");}
+function ponerAutoDesdeLista(){cambiarCalidad("-1");}
+function activarSonido(){
+var v=document.getElementById("videoTV");
+v.muted=false;v.volume=1;v.play().catch(function(){});
+document.getElementById("avisoSonido").style.display="none";
+document.getElementById("btnSonido").innerText="🔊 Con Sonido";
+}
+function intentarConSonido(v){
+v.muted=false;v.volume=1;
+var p=v.play();
+if(p!==undefined){
+p.then(function(){
+document.getElementById("avisoSonido").style.display="none";
+document.getElementById("btnSonido").innerText="🔊 Con Sonido";
+}).catch(function(){
+document.getElementById("avisoSonido").style.display="block";
+});
+}
+}
+async function cargar(){
+try{
+var r=await fetch("https://iptv-org.github.io/iptv/countries/mx.m3u");
+var texto=await r.text();var lineas=texto.split("\n");
+for(var i=0;i<lineas.length;i++){
+if(lineas[i].startsWith("#EXTINF")){
+var nombre=lineas[i].split(",").pop().trim();var grupo="GENERAL";
+var mGrupo=lineas[i].match(/group-title="([^"]*)"/);if(mGrupo) grupo=mGrupo[1];
+var url=(lineas[i+1]||"").trim();
+if(url && url.startsWith("http")){
+var n=nombre.toLowerCase();var g=grupo.toLowerCase();
+if(n.includes("mitime movie") || n.includes("mitime")) continue;
+if(n.includes("golden premier 1") || n.includes("golden premier 2") || n.includes("golden premier")) continue;
+if(n.includes("golden premiere 1") || n.includes("golden premiere 2")) continue;
+var cat="GENERAL";var mostrar=true;
+if(n.includes("multimedios") || n.includes("canal 6") || n.includes("canal6") || n.includes("xhaw") || n.includes("milenio") || n.includes("multimedios tv") || n.includes("canal 6.1") || n.includes("canal 6.2") || n.includes("canal 6.3") || n.includes("canal 6.4")) cat="MULTIMEDIOS";
+else if(n.includes("teleritmo") || n.includes("tele ritmo") || n.includes("tele-ritmo")) cat="TELERITMO";
+else if(n.includes("bitme") || n.includes("bit me")) cat="BITME";
+else if(n.includes("azteca uno") || n.includes("azteca 1") || n.includes("azteca uno +1") || n.includes("uno +1") || n.includes("uno+1") || n.includes("azteca uno+1")) cat="AZTECA";
+else if(n.includes("estrellas")) cat="ESTRELLAS";
+else if(n.includes("azteca 7")||n.includes("azteca siete")||n.includes("a7")) cat="AZTECA";
+else if(n.includes("canal 5")||n.includes("canal5")||n.includes("cinco")) cat="CANAL5";
+else if(n.includes("golden")||n.includes("golden plus")||n.includes("golden edge")) cat="PELICULAS";
+else if(n.includes("chavo")||n.includes("chespirito")) cat="CHAVO";
+else if(/kid|infantil|cartoon|disney|nick|boomerang|discovery kids|paka|barney|plaza sesamo|nat geo kids/i.test(grupo+" "+nombre)) cat="INFANTIL";
+else if(/movie|pelicula|cine|cinema|golden|claro video|hbo|cinemax|fox movies/i.test(grupo+" "+nombre)) cat="PELICULAS";
+else mostrar=false;
+if(mostrar) canales.push({name:nombre,cat:cat,desc:"México • "+grupo,url:url});
+}
+}
+}
+}catch(e){}
+if(canales.length==0){document.getElementById("lista").innerHTML="<div style='text-align:center;padding:30px;'>No cargó, revisa tu internet.</div>";}
+pintar();
+autoEstrellas();
+}
+function autoEstrellas(){
+if(yaAuto) return; yaAuto=true;
+for(var i=0;i<canales.length;i++){
+if(canales[i].cat=="ESTRELLAS"){ playTV(i,true); break; }
+}
+}
+function pintar(){
+var lista=canales.filter(c=> (tabActual=="TODOS"||c.cat==tabActual));
+var h='<div class="seccion">📺 '+lista.length+' Canales • '+tabActual+'</div><div class="listaNombres">';
+lista.forEach(function(c){var idx=canales.indexOf(c);
+var act = (idx==actual) ? ' activo' : '';
+h+='<div class="cardNombre'+act+'" onclick="playTV('+idx+',false)"><div class="punto"></div><b>▶️ '+c.name+'</b><span>● EN VIVO</span></div>';});
+h+='</div>';document.getElementById("lista").innerHTML=h;
+}
+function cambiarTab(el,t){document.querySelectorAll(".tab").forEach(x=>x.classList.remove("activo"));el.classList.add("activo");tabActual=t;pintar();}
+function playTV(i, esAuto){
+actual=i;var c=canales[i];var v=document.getElementById("videoTV");
+if(hls){hls.destroy();hls=null;}
+if(Hls.isSupported() && c.url.includes(".m3u8")){
+var limite=3000000;
+if(calidadGuardada=="144") limite=200000;
+if(calidadGuardada=="360") limite=600000;
+if(calidadGuardada=="480") limite=900000;
+hls=new Hls({maxMaxBitrate:limite, capLevelToPlayerSize:true});
+hls.loadSource(c.url);hls.attachMedia(v);
+hls.on(Hls.Events.MANIFEST_PARSED,function(){cambiarCalidad(calidadGuardada);intentarConSonido(v);});
+} else { v.src=c.url; intentarConSonido(v); }
+document.getElementById("nombreTV").innerText=c.name;document.getElementById("descTV").innerText=c.desc;
+pintar();
+if(!esAuto){ window.scrollTo({top:0,behavior:'smooth'}); }
+}
+function togglePlayTV(){var v=document.getElementById("videoTV");if(v.paused){intentarConSonido(v);} else {v.pause();}}
+function siguiente(){if(actual<canales.length-1) playTV(actual+1,false);}
+function anterior(){if(actual>0) playTV(actual-1,false);}
+document.getElementById("calidadVideo").value=calidadGuardada;
+cargar();
+document.getElementById("videoTV").addEventListener("click",function(){activarSonido();});
+</script>
+</body>
+</html>
